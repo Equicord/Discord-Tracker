@@ -1,0 +1,35 @@
+{
+  "name": "discord-tracker",
+  "version": "1.0.0",
+  "description": "Discord build tracker for Android, iOS, desktop and web, API-compatible with tracker.vendetta.rocks",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.js",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch src/main.ts",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "mock-play": "node --disable-warning=ExperimentalWarning scripts/mock-play.ts",
+    "compare": "node --disable-warning=ExperimentalWarning scripts/compare.ts",
+    "check": "pnpm typecheck && pnpm lint && pnpm build",
+    "aas-token": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/aas-token.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thororen1234/discord-tracker.git"
+  },
+  "license": "GPL-3.0-only",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.5",
+    "eslint": "^10.13.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.72.1"
+  },
+  "packageManager": "pnpm@12.15.0"
+}
