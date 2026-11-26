@@ -161,7 +161,19 @@ never reach Apple with the captured session.
         "arm64": { "version": "1.0.62", "url": "…/win/arm64/1.0.62/DiscordSetup.exe", "firstSeenAt": "…" }
       },
       "osx":   { "universal": { "version": "0.0.424", "url": "…/osx/universal/0.0.424/Discord.dmg", "firstSeenAt": "…" } },
-      "linux": { "x64": { "version": "1.0.171", "url": "…/linux/x64/1.0.171/Discord.deb", "firstSeenAt": "…" } }
+      "linux": {
+        "x64": {
+          "version": "1.0.171",
+          "url": "…/linux/x64/1.0.171/Discord.deb",
+          "formats": {
+            "deb": "…/linux/x64/1.0.171/Discord.deb",
+            "tar.gz": "…/linux/x64/1.0.171/Discord.tar.gz",
+            "rpm": "…/linux/x64/1.0.171/Discord.rpm",
+            "pkg.tar.zst": "…/linux/x64/1.0.171/Discord.pkg.tar.zst"
+          },
+          "firstSeenAt": "…"
+        }
+      }
     },
     "ptb": { … },
     "canary": { … }

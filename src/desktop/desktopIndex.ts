@@ -19,7 +19,7 @@ import type { TrackerEvent } from "../shared/events.ts";
 import { compareVersions } from "../shared/ios.ts";
 
 export interface DesktopIndexOptions {
-    readonly fetchInstaller: (channel: DesktopChannel, platform: DesktopPlatform, arch: DesktopArch) => Promise<{ version: string; url: string }>;
+    readonly fetchInstaller: (channel: DesktopChannel, platform: DesktopPlatform, arch: DesktopArch) => Promise<Omit<DesktopHostRelease, "firstSeenAt">>;
     readonly fetchWebBuild: (channel: DesktopChannel) => Promise<{ buildNumber: number; versionHash: string }>;
     readonly file: string;
     readonly logger: Logger;
@@ -87,13 +87,13 @@ export class DesktopIndexTracker {
                     logger.error(`failed to check the ${channel} ${platform} ${arch} desktop build: ${describe(result.reason)}`);
                     return;
                 }
-                const { version, url } = result.value;
+                const { version } = result.value;
                 if (current !== null && compareVersions(version, current.version) < 0) return;
                 if (current?.version === version) {
-                    next[platform][arch] = { ...current, url };
+                    next[platform][arch] = { ...current, ...result.value };
                     return;
                 }
-                const release = { version, url, firstSeenAt: now };
+                const release = { ...result.value, firstSeenAt: now };
                 next[platform][arch] = release;
                 logger.info(`desktop ${channel} ${platform} ${arch}: ${current?.version ?? "unknown"} -> ${version}`);
                 events.push({ type: "desktop", channel, platform, arch, release, previousVersion: current?.version ?? null });

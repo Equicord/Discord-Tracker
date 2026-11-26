@@ -9,6 +9,9 @@ export type DesktopPlatform = (typeof DESKTOP_PLATFORMS)[number];
 export const DESKTOP_ARCHES = { win: ["x64", "arm64"], osx: ["universal"], linux: ["x64"] } as const;
 export type DesktopArch = (typeof DESKTOP_ARCHES)[DesktopPlatform][number];
 
+export const LINUX_FORMATS = ["deb", "tar.gz", "rpm", "pkg.tar.zst"] as const;
+export type LinuxFormat = (typeof LINUX_FORMATS)[number];
+
 export interface WebBuild {
     readonly buildNumber: number;
     readonly versionHash: string;
@@ -18,6 +21,7 @@ export interface WebBuild {
 export interface DesktopHostRelease {
     readonly version: string;
     readonly url: string;
+    readonly formats?: { readonly [F in LinuxFormat]: string };
     readonly firstSeenAt: string;
 }
 
@@ -68,9 +72,14 @@ export function parseWebBuild(value: Record<string, unknown>, path = "web"): Web
 }
 
 export function parseDesktopHostRelease(value: Record<string, unknown>, path = "host"): DesktopHostRelease {
+    const formats = value["formats"];
+    if (formats !== undefined && !isRecord(formats)) throw new DesktopIndexValidationError(`${path}.formats must be an object`);
     return {
         version: requiredString(value, "version", path),
         url: requiredString(value, "url", path),
+        ...(formats === undefined ? {} : {
+            formats: Object.fromEntries(LINUX_FORMATS.map((format) => [format, requiredString(formats, format, `${path}.formats`)])) as Record<LinuxFormat, string>,
+        }),
         firstSeenAt: requiredString(value, "firstSeenAt", path),
     };
 }

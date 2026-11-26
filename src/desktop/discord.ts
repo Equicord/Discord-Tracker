@@ -1,4 +1,4 @@
-import type { DesktopArch, DesktopChannel, DesktopPlatform } from "../shared/desktop.ts";
+import { type DesktopArch, type DesktopChannel, type DesktopHostRelease, type DesktopPlatform, LINUX_FORMATS, type LinuxFormat } from "../shared/desktop.ts";
 
 export const DEFAULT_DISCORD_API_URL = "https://discord.com/api";
 
@@ -19,20 +19,26 @@ export async function fetchInstaller(
     platform: DesktopPlatform,
     arch: DesktopArch,
     options: DiscordFetchOptions,
-): Promise<{ version: string; url: string }> {
-    const url = new URL(`${apiUrl.replace(/\/+$/, "")}/downloads/distributions/app/installers/latest`);
-    url.searchParams.set("channel", channel);
-    url.searchParams.set("platform", platform);
-    // Intel and Apple Silicon both redirect to the universal build.
-    url.searchParams.set("arch", arch === "universal" ? "arm64" : arch);
+): Promise<Omit<DesktopHostRelease, "firstSeenAt">> {
+    const locations = await Promise.all((platform === "linux" ? LINUX_FORMATS : [null]).map(async (format) => {
+        const url = new URL(`${apiUrl.replace(/\/+$/, "")}/downloads/distributions/app/installers/latest`);
+        url.searchParams.set("channel", channel);
+        url.searchParams.set("platform", platform);
+        // Intel and Apple Silicon both redirect to the universal build.
+        url.searchParams.set("arch", arch === "universal" ? "arm64" : arch);
+        if (format !== null) url.searchParams.set("format", format);
 
-    const response = await (options.fetch ?? fetch)(url, { redirect: "manual", signal: AbortSignal.timeout(options.timeoutMs) });
-    await response.body?.cancel();
-    const location = response.headers.get("location");
-    if (response.status < 300 || response.status >= 400 || location === null) {
-        throw new Error(`Discord installer lookup for ${channel} ${platform} ${arch} responded HTTP ${response.status}`);
-    }
-    return parseInstallerUrl(location);
+        const response = await (options.fetch ?? fetch)(url, { redirect: "manual", signal: AbortSignal.timeout(options.timeoutMs) });
+        await response.body?.cancel();
+        const location = response.headers.get("location");
+        if (response.status < 300 || response.status >= 400 || location === null) {
+            throw new Error(`Discord installer lookup for ${channel} ${platform} ${arch}${format === null ? "" : ` ${format}`} responded HTTP ${response.status}`);
+        }
+        return location;
+    }));
+    const release = parseInstallerUrl(locations[0] ?? "");
+    if (platform !== "linux") return release;
+    return { ...release, formats: Object.fromEntries(LINUX_FORMATS.map((format, i) => [format, locations[i] ?? ""])) as Record<LinuxFormat, string> };
 }
 
 export function parseInstallerUrl(location: string): { version: string; url: string } {
