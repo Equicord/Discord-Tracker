@@ -9,7 +9,10 @@ export type DesktopPlatform = (typeof DESKTOP_PLATFORMS)[number];
 export const DESKTOP_ARCHES = { win: ["x64", "arm64"], osx: ["universal"], linux: ["x64"] } as const;
 export type DesktopArch = (typeof DESKTOP_ARCHES)[DesktopPlatform][number];
 
-export const LINUX_FORMATS = ["deb", "tar.gz", "rpm", "pkg.tar.zst"] as const;
+export const PHOENIX_ARCHES = ["x64", "arm64"] as const;
+export type PhoenixArch = (typeof PHOENIX_ARCHES)[number];
+
+export const LINUX_FORMATS =["deb", "tar.gz", "rpm", "pkg.tar.zst"] as const;
 export type LinuxFormat = (typeof LINUX_FORMATS)[number];
 
 export interface WebBuild {
@@ -29,8 +32,11 @@ export type DesktopChannelIndex = { readonly web: WebBuild | null } & {
     readonly [P in DesktopPlatform]: { readonly [A in (typeof DESKTOP_ARCHES)[P][number]]: DesktopHostRelease | null };
 };
 
+export type PhoenixIndex = { readonly [P in DesktopPlatform]: { readonly [A in PhoenixArch]: DesktopHostRelease | null } };
+
 export interface DesktopIndex {
     readonly latest: { readonly [C in DesktopChannel]: DesktopChannelIndex };
+    readonly phoenix: PhoenixIndex;
 }
 
 export class DesktopIndexValidationError extends Error {
@@ -60,7 +66,19 @@ export function parseDesktopIndex(value: unknown): DesktopIndex {
             })),
         }];
     }));
-    return { latest: channels as DesktopIndex["latest"] };
+    const phoenix = value["phoenix"] ?? {};
+    if (!isRecord(phoenix)) throw new DesktopIndexValidationError("phoenix must be an object");
+    return {
+        latest: channels as DesktopIndex["latest"],
+        phoenix: Object.fromEntries(DESKTOP_PLATFORMS.map((platform) => {
+            const builds = phoenix[platform] ?? {};
+            if (!isRecord(builds)) throw new DesktopIndexValidationError(`phoenix.${platform} must be an object`);
+            return [platform, Object.fromEntries(PHOENIX_ARCHES.map((arch) => [
+                arch,
+                nullable(builds[arch], `phoenix.${platform}.${arch}`, parseDesktopHostRelease),
+            ]))];
+        })) as PhoenixIndex,
+    };
 }
 
 export function parseWebBuild(value: Record<string, unknown>, path = "web"): WebBuild {

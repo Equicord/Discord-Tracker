@@ -1,6 +1,9 @@
-import { type DesktopArch, type DesktopChannel, type DesktopHostRelease, type DesktopPlatform, LINUX_FORMATS, type LinuxFormat } from "../shared/desktop.ts";
+import { type DesktopArch, type DesktopChannel, type DesktopHostRelease, type DesktopPlatform, LINUX_FORMATS, type LinuxFormat, type PhoenixArch } from "../shared/desktop.ts";
+import { isRecord } from "../shared/tracker.ts";
 
 export const DEFAULT_DISCORD_API_URL = "https://discord.com/api";
+
+export const PHOENIX_MANIFEST_URL = "https://updates.discord.com/distributions/phoenix/manifests/latest";
 
 export const DISCORD_WEB_URLS: Readonly<Record<DesktopChannel, string>> = {
     stable: "https://discord.com/app",
@@ -39,6 +42,22 @@ export async function fetchInstaller(
     const release = parseInstallerUrl(locations[0] ?? "");
     if (platform !== "linux") return release;
     return { ...release, formats: Object.fromEntries(LINUX_FORMATS.map((format, i) => [format, locations[i] ?? ""])) as Record<LinuxFormat, string> };
+}
+
+export async function fetchPhoenix(platform: DesktopPlatform, arch: PhoenixArch, options: DiscordFetchOptions): Promise<{ version: string; url: string }> {
+    const url = new URL(PHOENIX_MANIFEST_URL);
+    // Phoenix only publishes a development channel.
+    url.searchParams.set("channel", "development");
+    url.searchParams.set("platform", platform);
+    url.searchParams.set("arch", arch);
+
+    const response = await (options.fetch ?? fetch)(url, { signal: AbortSignal.timeout(options.timeoutMs) });
+    if (!response.ok) throw new Error(`Phoenix manifest for ${platform} ${arch} responded HTTP ${response.status}`);
+    const full: unknown = ((await response.json()) as { full?: unknown }).full;
+    if (!isRecord(full) || !Array.isArray(full["host_version"]) || typeof full["url"] !== "string") {
+        throw new Error(`Phoenix manifest for ${platform} ${arch} has no full.host_version or full.url`);
+    }
+    return { version: full["host_version"].join("."), url: full["url"] };
 }
 
 export function parseInstallerUrl(location: string): { version: string; url: string } {

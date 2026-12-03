@@ -84,6 +84,8 @@ function describe(event: TrackerEvent): string {
             return `testflight ${event.release.version} (${event.release.build})`;
         case "desktop":
             return `desktop ${event.channel} ${event.platform} ${event.arch} ${event.release.version}`;
+        case "phoenix":
+            return `phoenix ${event.platform} ${event.arch} ${event.release.version}`;
         case "web":
             return `web ${event.channel} ${event.release.buildNumber}`;
     }

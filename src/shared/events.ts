@@ -1,5 +1,5 @@
 import type { AndroidRelease } from "./android.ts";
-import type { DesktopArch, DesktopChannel, DesktopHostRelease, DesktopPlatform, WebBuild } from "./desktop.ts";
+import type { DesktopArch, DesktopChannel, DesktopHostRelease, DesktopPlatform, PhoenixArch, WebBuild } from "./desktop.ts";
 import type { AppStoreRelease, TestFlightProgram, TestFlightRelease } from "./ios.ts";
 import type { ReleaseChannel } from "./tracker.ts";
 
@@ -26,6 +26,13 @@ export type TrackerEvent =
         readonly channel: DesktopChannel;
         readonly platform: DesktopPlatform;
         readonly arch: DesktopArch;
+        readonly release: DesktopHostRelease;
+        readonly previousVersion: string | null;
+    }
+    | {
+        readonly type: "phoenix";
+        readonly platform: DesktopPlatform;
+        readonly arch: PhoenixArch;
         readonly release: DesktopHostRelease;
         readonly previousVersion: string | null;
     }

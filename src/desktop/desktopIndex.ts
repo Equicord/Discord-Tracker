@@ -14,6 +14,9 @@ import {
     type DesktopPlatform,
     emptyDesktopChannel,
     parseDesktopIndex,
+    PHOENIX_ARCHES,
+    type PhoenixArch,
+    type PhoenixIndex,
 } from "../shared/desktop.ts";
 import type { TrackerEvent } from "../shared/events.ts";
 import { compareVersions } from "../shared/ios.ts";
@@ -21,15 +24,20 @@ import { compareVersions } from "../shared/ios.ts";
 export interface DesktopIndexOptions {
     readonly fetchInstaller: (channel: DesktopChannel, platform: DesktopPlatform, arch: DesktopArch) => Promise<Omit<DesktopHostRelease, "firstSeenAt">>;
     readonly fetchWebBuild: (channel: DesktopChannel) => Promise<{ buildNumber: number; versionHash: string }>;
+    readonly fetchPhoenix: (platform: DesktopPlatform, arch: PhoenixArch) => Promise<{ version: string; url: string }>;
     readonly file: string;
     readonly logger: Logger;
     readonly now?: () => Date;
-    readonly onNewRelease?: (event: Extract<TrackerEvent, { type: "desktop" | "web" }>) => void;
+    readonly onNewRelease?: (event: Extract<TrackerEvent, { type: "desktop" | "web" | "phoenix" }>) => void;
 }
 
 const TARGETS = DESKTOP_PLATFORMS.flatMap((platform) => DESKTOP_ARCHES[platform].map((arch) => [platform, arch] as const));
+const PHOENIX_TARGETS = DESKTOP_PLATFORMS.flatMap((platform) => PHOENIX_ARCHES.map((arch) => [platform, arch] as const));
 
-const EMPTY: DesktopIndex = { latest: { stable: emptyDesktopChannel(), ptb: emptyDesktopChannel(), canary: emptyDesktopChannel() } };
+const EMPTY: DesktopIndex = {
+    latest: { stable: emptyDesktopChannel(), ptb: emptyDesktopChannel(), canary: emptyDesktopChannel() },
+    phoenix: { win: { x64: null, arm64: null }, osx: { x64: null, arm64: null }, linux: { x64: null, arm64: null } },
+};
 
 export class DesktopIndexTracker {
     private readonly options: DesktopIndexOptions;
@@ -61,6 +69,7 @@ export class DesktopIndexTracker {
         const { logger, onNewRelease } = this.options;
         const previous = this.state;
         const now = (this.options.now?.() ?? new Date()).toISOString();
+        const phoenixFetch = Promise.allSettled(PHOENIX_TARGETS.map(([platform, arch]) => this.options.fetchPhoenix(platform, arch)));
 
         const results = await Promise.all(DESKTOP_CHANNELS.map(async (channel) => {
             const events: Extract<TrackerEvent, { type: "desktop" | "web" }>[] = [];
@@ -87,15 +96,10 @@ export class DesktopIndexTracker {
                     logger.error(`failed to check the ${channel} ${platform} ${arch} desktop build: ${describe(result.reason)}`);
                     return;
                 }
-                const { version } = result.value;
-                if (current !== null && compareVersions(version, current.version) < 0) return;
-                if (current?.version === version) {
-                    next[platform][arch] = { ...current, ...result.value };
-                    return;
-                }
-                const release = { ...result.value, firstSeenAt: now };
+                const release = advance(current, result.value, now);
                 next[platform][arch] = release;
-                logger.info(`desktop ${channel} ${platform} ${arch}: ${current?.version ?? "unknown"} -> ${version}`);
+                if (release.version === current?.version) return;
+                logger.info(`desktop ${channel} ${platform} ${arch}: ${current?.version ?? "unknown"} -> ${release.version}`);
                 events.push({ type: "desktop", channel, platform, arch, release, previousVersion: current?.version ?? null });
             });
 
@@ -105,14 +109,43 @@ export class DesktopIndexTracker {
 
         const latest: Record<DesktopChannel, DesktopChannelIndex> = { ...previous.latest };
         for (const { channel, index } of results) latest[channel] = index;
-        this.state = { latest };
-        if (onNewRelease !== undefined) for (const event of results.flatMap((result) => result.events)) onNewRelease(event);
+
+        const phoenixResults = await phoenixFetch;
+        const phoenixEvents: Extract<TrackerEvent, { type: "phoenix" }>[] = [];
+        const phoenix: Record<DesktopPlatform, Record<string, DesktopHostRelease | null>> = {
+            win: { ...previous.phoenix.win },
+            osx: { ...previous.phoenix.osx },
+            linux: { ...previous.phoenix.linux },
+        };
+        PHOENIX_TARGETS.forEach(([platform, arch], i) => {
+            const result = phoenixResults[i];
+            const current = phoenix[platform][arch] ?? null;
+            if (result === undefined) return;
+            if (result.status === "rejected") {
+                logger.error(`failed to check the phoenix ${platform} ${arch} build: ${describe(result.reason)}`);
+                return;
+            }
+            const release = advance(current, result.value, now);
+            phoenix[platform][arch] = release;
+            if (release.version === current?.version) return;
+            logger.info(`phoenix ${platform} ${arch}: ${current?.version ?? "unknown"} -> ${release.version}`);
+            phoenixEvents.push({ type: "phoenix", platform, arch, release, previousVersion: current?.version ?? null });
+        });
+
+        this.state = { latest, phoenix: phoenix as PhoenixIndex };
+        if (onNewRelease !== undefined) for (const event of [...results.flatMap((result) => result.events), ...phoenixEvents]) onNewRelease(event);
         if (JSON.stringify(this.state) !== JSON.stringify(previous)) await writeJsonAtomic(this.options.file, this.state);
     }
 
     start(intervalMs: number): () => void {
         return startPolling(() => this.refresh(), intervalMs, this.options.logger, "desktop index refresh");
     }
+}
+
+function advance(current: DesktopHostRelease | null, found: Omit<DesktopHostRelease, "firstSeenAt">, now: string): DesktopHostRelease {
+    if (current === null) return { ...found, firstSeenAt: now };
+    if (compareVersions(found.version, current.version) < 0) return current;
+    return current.version === found.version ? { ...current, ...found } : { ...found, firstSeenAt: now };
 }
 
 function describe(error: unknown): string {

@@ -2,7 +2,7 @@ import { createServer, type Server } from "http";
 import { join } from "path";
 import type { Config } from "./config.ts";
 import { DesktopIndexTracker } from "./desktop/desktopIndex.ts";
-import { DISCORD_WEB_URLS, fetchInstaller, fetchWebBuild } from "./desktop/discord.ts";
+import { DISCORD_WEB_URLS, fetchInstaller, fetchPhoenix, fetchWebBuild } from "./desktop/discord.ts";
 import { createTrackerHandler } from "./http/server.ts";
 import { fetchAppStoreRelease } from "./ios/appStore.ts";
 import { IosIndexTracker } from "./ios/iosIndex.ts";
@@ -96,6 +96,7 @@ export async function createApp(config: Config, logger: Logger): Promise<App> {
         logger,
         fetchInstaller: (channel, platform, arch) => fetchInstaller(desktop.apiUrl, channel, platform, arch, desktop),
         fetchWebBuild: (channel) => fetchWebBuild(DISCORD_WEB_URLS[channel], desktop),
+        fetchPhoenix: (platform, arch) => fetchPhoenix(platform, arch, desktop),
         ...(notifier === undefined ? {} : { onNewRelease: (event: Parameters<WebhookNotifier["notify"]>[0]) => { notifier.notify(event); } }),
     });
     await desktopIndex.load();
