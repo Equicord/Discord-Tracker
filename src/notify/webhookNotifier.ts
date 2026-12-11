@@ -85,7 +85,7 @@ function describe(event: TrackerEvent): string {
         case "desktop":
             return `desktop ${event.channel} ${event.platform} ${event.arch} ${event.release.version}`;
         case "phoenix":
-            return `phoenix ${event.platform} ${event.arch} ${event.release.version}`;
+            return `phoenix ${event.channel} ${event.platform} ${event.arch} ${event.release.version}`;
         case "web":
             return `web ${event.channel} ${event.release.buildNumber}`;
     }

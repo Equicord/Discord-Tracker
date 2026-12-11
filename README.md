@@ -179,9 +179,14 @@ never reach Apple with the captured session.
     "canary": { … }
   },
   "phoenix": {
-    "win":   { "x64": { "version": "2.0.1", "url": "https://development.dl2.discordapp.net/distro/phoenix/development/win/x64/2.0.1/full.distro", "firstSeenAt": "…" }, "arm64": { … } },
-    "osx":   { "x64": { … }, "arm64": { … } },
-    "linux": { "x64": { … }, "arm64": { … } }
+    "stable": {
+      "win":   { "x64": { "version": "2.0.101321", "url": "https://dl.discordapp.net/distro/phoenix/stable/win/x64/2.0.101321/full.distro", "firstSeenAt": "…" }, "arm64": { … } },
+      "osx":   { "x64": { … }, "arm64": { … } },
+      "linux": { "x64": { … }, "arm64": null }
+    },
+    "ptb": { … },
+    "canary": { … },
+    "development": { … }
   }
 }
 ```
@@ -193,8 +198,8 @@ never reach Apple with the captured session.
   macOS and Linux x64. Discord's Intel and Apple Silicon Mac downloads are the same universal
   build. Discord has no Linux arm64 build.
 - **Phoenix**: `full.host_version` and `full.url` from the Phoenix update manifest
-  (`updates.discord.com/distributions/phoenix/manifests/latest`), x64 and arm64 on every platform.
-  Phoenix only publishes a `development` channel.
+  (`updates.discord.com/distributions/phoenix/manifests/latest`) for `stable`, `ptb`, `canary` and
+  `development`, x64 and arm64 on every platform. Only `development` has a Linux arm64 build.
 
 Discord reports no release time, so `firstSeenAt` is when this tracker first saw the build. Polled
 every `INDEX_POLL_INTERVAL_MINUTES`, persisted to `DATA_DIR/desktop-index.json`, and only moves
@@ -206,7 +211,7 @@ With `NOTIFY_WEBHOOK_URL` and `NOTIFY_WEBHOOK_SECRET` set, every newly detected 
 the URL right after the poll that found it. `NOTIFY_WEBHOOK_URL` can be a comma-separated list; every
 URL gets the same signed body and has its own retry queue. That covers a new Android version code on any channel,
 a new App Store version, a new TestFlight build, a new desktop app version per channel and platform,
-a new Phoenix build per platform and arch, and a new web build per channel:
+a new Phoenix build per channel, platform and arch, and a new web build per channel:
 
 ```jsonc
 // POST NOTIFY_WEBHOOK_URL
@@ -219,7 +224,7 @@ a new Phoenix build per platform and arch, and a new web build per channel:
   // or { "type": "appstore",   "release": {…}, "previousVersion": "351.0" }
   // or { "type": "testflight", "release": {…}, "previousBuild": "118977", "program": { "status": "full", … } }
   // or { "type": "desktop",    "channel": "canary", "platform": "win", "arch": "x64", "release": {…}, "previousVersion": "1.0.1363" }
-  // or { "type": "phoenix",    "platform": "linux", "arch": "arm64", "release": {…}, "previousVersion": "2.0.0" }
+  // or { "type": "phoenix",    "channel": "development", "platform": "linux", "arch": "arm64", "release": {…}, "previousVersion": "2.0.0" }
   // or { "type": "web",        "channel": "canary", "release": {…}, "previousBuildNumber": 681600 }
 }
 ```

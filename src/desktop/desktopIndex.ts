@@ -15,7 +15,9 @@ import {
     emptyDesktopChannel,
     parseDesktopIndex,
     PHOENIX_ARCHES,
+    PHOENIX_CHANNELS,
     type PhoenixArch,
+    type PhoenixChannel,
     type PhoenixIndex,
 } from "../shared/desktop.ts";
 import type { TrackerEvent } from "../shared/events.ts";
@@ -24,7 +26,7 @@ import { compareVersions } from "../shared/ios.ts";
 export interface DesktopIndexOptions {
     readonly fetchInstaller: (channel: DesktopChannel, platform: DesktopPlatform, arch: DesktopArch) => Promise<Omit<DesktopHostRelease, "firstSeenAt">>;
     readonly fetchWebBuild: (channel: DesktopChannel) => Promise<{ buildNumber: number; versionHash: string }>;
-    readonly fetchPhoenix: (platform: DesktopPlatform, arch: PhoenixArch) => Promise<{ version: string; url: string }>;
+    readonly fetchPhoenix: (channel: PhoenixChannel, platform: DesktopPlatform, arch: PhoenixArch) => Promise<{ version: string; url: string }>;
     readonly file: string;
     readonly logger: Logger;
     readonly now?: () => Date;
@@ -32,11 +34,17 @@ export interface DesktopIndexOptions {
 }
 
 const TARGETS = DESKTOP_PLATFORMS.flatMap((platform) => DESKTOP_ARCHES[platform].map((arch) => [platform, arch] as const));
-const PHOENIX_TARGETS = DESKTOP_PLATFORMS.flatMap((platform) => PHOENIX_ARCHES.map((arch) => [platform, arch] as const));
+// Only development publishes Linux arm64, the other channels return HTTP 500 for it.
+const PHOENIX_TARGETS = PHOENIX_CHANNELS.flatMap((channel) => DESKTOP_PLATFORMS.flatMap((platform) => PHOENIX_ARCHES
+    .filter((arch) => channel === "development" || platform !== "linux" || arch !== "arm64")
+    .map((arch) => [channel, platform, arch] as const)));
 
 const EMPTY: DesktopIndex = {
     latest: { stable: emptyDesktopChannel(), ptb: emptyDesktopChannel(), canary: emptyDesktopChannel() },
-    phoenix: { win: { x64: null, arm64: null }, osx: { x64: null, arm64: null }, linux: { x64: null, arm64: null } },
+    phoenix: Object.fromEntries(PHOENIX_CHANNELS.map((channel) => [
+        channel,
+        { win: { x64: null, arm64: null }, osx: { x64: null, arm64: null }, linux: { x64: null, arm64: null } },
+    ])) as PhoenixIndex,
 };
 
 export class DesktopIndexTracker {
@@ -69,7 +77,7 @@ export class DesktopIndexTracker {
         const { logger, onNewRelease } = this.options;
         const previous = this.state;
         const now = (this.options.now?.() ?? new Date()).toISOString();
-        const phoenixFetch = Promise.allSettled(PHOENIX_TARGETS.map(([platform, arch]) => this.options.fetchPhoenix(platform, arch)));
+        const phoenixFetch = Promise.allSettled(PHOENIX_TARGETS.map(([channel, platform, arch]) => this.options.fetchPhoenix(channel, platform, arch)));
 
         const results = await Promise.all(DESKTOP_CHANNELS.map(async (channel) => {
             const events: Extract<TrackerEvent, { type: "desktop" | "web" }>[] = [];
@@ -112,24 +120,24 @@ export class DesktopIndexTracker {
 
         const phoenixResults = await phoenixFetch;
         const phoenixEvents: Extract<TrackerEvent, { type: "phoenix" }>[] = [];
-        const phoenix: Record<DesktopPlatform, Record<string, DesktopHostRelease | null>> = {
-            win: { ...previous.phoenix.win },
-            osx: { ...previous.phoenix.osx },
-            linux: { ...previous.phoenix.linux },
-        };
-        PHOENIX_TARGETS.forEach(([platform, arch], i) => {
+        const phoenix = Object.fromEntries(PHOENIX_CHANNELS.map((channel): [string, Record<DesktopPlatform, Record<string, DesktopHostRelease | null>>] => [channel, {
+            win: { ...previous.phoenix[channel].win },
+            osx: { ...previous.phoenix[channel].osx },
+            linux: { ...previous.phoenix[channel].linux },
+        }])) as Record<PhoenixChannel, Record<DesktopPlatform, Record<string, DesktopHostRelease | null>>>;
+        PHOENIX_TARGETS.forEach(([channel, platform, arch], i) => {
             const result = phoenixResults[i];
-            const current = phoenix[platform][arch] ?? null;
+            const current = phoenix[channel][platform][arch] ?? null;
             if (result === undefined) return;
             if (result.status === "rejected") {
-                logger.error(`failed to check the phoenix ${platform} ${arch} build: ${describe(result.reason)}`);
+                logger.error(`failed to check the phoenix ${channel} ${platform} ${arch} build: ${describe(result.reason)}`);
                 return;
             }
             const release = advance(current, result.value, now);
-            phoenix[platform][arch] = release;
+            phoenix[channel][platform][arch] = release;
             if (release.version === current?.version) return;
-            logger.info(`phoenix ${platform} ${arch}: ${current?.version ?? "unknown"} -> ${release.version}`);
-            phoenixEvents.push({ type: "phoenix", platform, arch, release, previousVersion: current?.version ?? null });
+            logger.info(`phoenix ${channel} ${platform} ${arch}: ${current?.version ?? "unknown"} -> ${release.version}`);
+            phoenixEvents.push({ type: "phoenix", channel, platform, arch, release, previousVersion: current?.version ?? null });
         });
 
         this.state = { latest, phoenix: phoenix as PhoenixIndex };

@@ -9,6 +9,9 @@ export type DesktopPlatform = (typeof DESKTOP_PLATFORMS)[number];
 export const DESKTOP_ARCHES = { win: ["x64", "arm64"], osx: ["universal"], linux: ["x64"] } as const;
 export type DesktopArch = (typeof DESKTOP_ARCHES)[DesktopPlatform][number];
 
+export const PHOENIX_CHANNELS = ["stable", "ptb", "canary", "development"] as const;
+export type PhoenixChannel = (typeof PHOENIX_CHANNELS)[number];
+
 export const PHOENIX_ARCHES = ["x64", "arm64"] as const;
 export type PhoenixArch = (typeof PHOENIX_ARCHES)[number];
 
@@ -32,7 +35,7 @@ export type DesktopChannelIndex = { readonly web: WebBuild | null } & {
     readonly [P in DesktopPlatform]: { readonly [A in (typeof DESKTOP_ARCHES)[P][number]]: DesktopHostRelease | null };
 };
 
-export type PhoenixIndex = { readonly [P in DesktopPlatform]: { readonly [A in PhoenixArch]: DesktopHostRelease | null } };
+export type PhoenixIndex = { readonly [C in PhoenixChannel]: { readonly [P in DesktopPlatform]: { readonly [A in PhoenixArch]: DesktopHostRelease | null } } };
 
 export interface DesktopIndex {
     readonly latest: { readonly [C in DesktopChannel]: DesktopChannelIndex };
@@ -70,13 +73,17 @@ export function parseDesktopIndex(value: unknown): DesktopIndex {
     if (!isRecord(phoenix)) throw new DesktopIndexValidationError("phoenix must be an object");
     return {
         latest: channels as DesktopIndex["latest"],
-        phoenix: Object.fromEntries(DESKTOP_PLATFORMS.map((platform) => {
-            const builds = phoenix[platform] ?? {};
-            if (!isRecord(builds)) throw new DesktopIndexValidationError(`phoenix.${platform} must be an object`);
-            return [platform, Object.fromEntries(PHOENIX_ARCHES.map((arch) => [
-                arch,
-                nullable(builds[arch], `phoenix.${platform}.${arch}`, parseDesktopHostRelease),
-            ]))];
+        phoenix: Object.fromEntries(PHOENIX_CHANNELS.map((channel) => {
+            const platforms = phoenix[channel] ?? {};
+            if (!isRecord(platforms)) throw new DesktopIndexValidationError(`phoenix.${channel} must be an object`);
+            return [channel, Object.fromEntries(DESKTOP_PLATFORMS.map((platform) => {
+                const builds = platforms[platform] ?? {};
+                if (!isRecord(builds)) throw new DesktopIndexValidationError(`phoenix.${channel}.${platform} must be an object`);
+                return [platform, Object.fromEntries(PHOENIX_ARCHES.map((arch) => [
+                    arch,
+                    nullable(builds[arch], `phoenix.${channel}.${platform}.${arch}`, parseDesktopHostRelease),
+                ]))];
+            }))];
         })) as PhoenixIndex,
     };
 }

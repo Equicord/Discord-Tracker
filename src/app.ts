@@ -96,7 +96,7 @@ export async function createApp(config: Config, logger: Logger): Promise<App> {
         logger,
         fetchInstaller: (channel, platform, arch) => fetchInstaller(desktop.apiUrl, channel, platform, arch, desktop),
         fetchWebBuild: (channel) => fetchWebBuild(DISCORD_WEB_URLS[channel], desktop),
-        fetchPhoenix: (platform, arch) => fetchPhoenix(platform, arch, desktop),
+        fetchPhoenix: (channel, platform, arch) => fetchPhoenix(channel, platform, arch, desktop),
         ...(notifier === undefined ? {} : { onNewRelease: (event: Parameters<WebhookNotifier["notify"]>[0]) => { notifier.notify(event); } }),
     });
     await desktopIndex.load();
